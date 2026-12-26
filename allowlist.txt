@@ -1,0 +1,1 @@
+# Palavras aceitas mesmo que o VERO não as gere (sem acento, uma por linha).
