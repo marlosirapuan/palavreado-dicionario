@@ -4,7 +4,7 @@ Dicionário de português do Brasil usado no jogo **Palavreado**, para iPhone. �
 
 ## Conteúdo
 - `source/`: arquivos do VERO 3.2 para o Hunspell (`pt_BR.dic`, `pt_BR.aff` e o README deles), sem alteração, obtidos de [LibreOffice/dictionaries](https://github.com/LibreOffice/dictionaries/tree/master/pt_BR).
-- `blocklist.txt` e `allowlist.txt`: palavras retiradas e acrescentadas.
+- `blocklist.txt` e `allowlist.txt`: palavras retiradas e acrescentadas. As retiradas incluem um filtro de palavrões e ofensas.
 - `build_dictionary.py`: gera o arquivo compacto a partir dos demais.
 - `dictionary.dawg`: o arquivo que acompanha o jogo.
 
