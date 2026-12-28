@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Expands the VERO pt-BR Hunspell dictionary into the game's binary DAWG.
 
+VERO is a spell checker: it generates millions of regular but meaningless words. A word
+only stays if a Wiktionary edition defines it or its lemma (evidence/definitions.tsv and
+forms.tsv) and real people use that exact form (evidence/frequency.tsv).
+
 Usage: python3 build_dictionary.py OUTPUT.dawg [--words OUTPUT.txt]
 
 File layout (little-endian uint32):
@@ -17,6 +21,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "source"
+EVIDENCE = HERE / "evidence"
+# Occurrences in the subtitle corpus. Below this, most entries are noise.
+MIN_FREQUENCY = 5
 MIN_LENGTH, MAX_LENGTH = 3, 16
 FORMAT_VERSION = 1
 # "re-", "des-" and "in-". The other prefixes (anti-, auto-, sub-...) produce
@@ -52,17 +59,25 @@ def read_affixes():
 
 
 def expand(stem, flags, affixes):
+    """Suffixed forms, and pairs of (prefixed stem, form) for the prefixed ones."""
     suffixed = {stem}
     for flag in flags:
         for kind, strip, add, condition in affixes.get(flag, ()):
             if kind == "SFX" and stem.endswith(strip) and condition.search(stem):
                 suffixed.add(stem[: len(stem) - len(strip)] + add)
-    result = set(suffixed)
+    prefixed = set()
     for flag in flags:
         for kind, strip, add, condition in affixes.get(flag, ()):
             if kind == "PFX":
-                result |= {add + w[len(strip):] for w in suffixed if w.startswith(strip) and condition.search(w)}
-    return result
+                prefixed |= {
+                    (add + stem[len(strip):], add + w[len(strip):])
+                    for w in suffixed if w.startswith(strip) and condition.search(w)
+                }
+    return suffixed, prefixed
+
+
+def read_evidence(name):
+    return [line.split("\t") for line in (EVIDENCE / name).read_text("utf-8").splitlines()]
 
 
 def read_list(name):
@@ -70,20 +85,65 @@ def read_list(name):
     return {fold(l.strip().lower()) for l in lines if l.strip() and not l.startswith("#")}
 
 
-def build_words():
+def vero_words():
+    """Accented words VERO accepts, each with its possible lemmas. Prefixed ones come apart."""
     affixes = read_affixes()
-    words = set()
+    plain, prefixed = defaultdict(set), defaultdict(set)
     for line in (SOURCE / "pt_BR.dic").read_text("utf-8-sig").splitlines()[1:]:
         stem, _, flags = line.strip().partition("/")
         # Capitalized entries are proper nouns; dots and hyphens are abbreviations and compounds.
         if not LOWERCASE_WORD.match(stem) or "ý" in flags:
             continue
-        for word in expand(stem, flags.split()[0] if flags else "", affixes):
-            if not LOWERCASE_WORD.match(word):
-                continue
-            folded = fold(word)
-            if MIN_LENGTH <= len(folded) <= MAX_LENGTH and PLAYABLE.match(folded) and re.search("[aeiou]", folded):
-                words.add(folded)
+        suffixed_forms, prefixed_forms = expand(stem, flags.split()[0] if flags else "", affixes)
+        for word in suffixed_forms:
+            plain[word].add(stem)
+        for lemma, word in prefixed_forms:
+            prefixed[word].add(lemma)
+    return plain, prefixed
+
+
+def is_playable(word):
+    folded = fold(word)
+    return bool(
+        LOWERCASE_WORD.match(word) and MIN_LENGTH <= len(folded) <= MAX_LENGTH
+        and PLAYABLE.match(folded) and re.search("[aeiou]", folded)
+    )
+
+
+def meaningful_words():
+    """Accented words with a definition and real use."""
+    editions = dict(read_evidence("definitions.tsv"))
+    in_both = {word for word, found in editions.items() if found == "pe"}
+    frequency = {word: int(count) for word, count in read_evidence("frequency.tsv")}
+    lemmas = defaultdict(set)
+    for form, lemma in read_evidence("forms.tsv"):
+        lemmas[form].add(lemma)
+
+    plain, prefixed = vero_words()
+    words = set()
+    for word in plain.keys() | prefixed.keys():
+        if frequency.get(word, 0) < MIN_FREQUENCY or not is_playable(word):
+            continue
+        # VERO glues prefixes to anything ("re" + "x"), so those need both editions.
+        if word in plain:
+            candidates, accepted = plain[word], editions
+        else:
+            candidates, accepted = prefixed[word], in_both
+        if any(w in accepted for w in {word} | candidates | lemmas[word]):
+            words.add(word)
+
+    # VERO lacks some common words ("acalmar") but has a lookalike without accents
+    # ("açalmar"). Those are playable, so both editions can vouch for the common one.
+    playable = {fold(word) for word in plain.keys() | prefixed.keys()}
+    for word in frequency.keys() & (in_both | lemmas.keys()):
+        if word not in plain and word not in prefixed and is_playable(word) and fold(word) in playable:
+            if word in in_both or lemmas[word] & in_both:
+                words.add(word)
+    return words
+
+
+def build_words():
+    words = {fold(word) for word in meaningful_words()}
     return sorted((words - read_list("blocklist.txt")) | read_list("allowlist.txt"))
 
 
