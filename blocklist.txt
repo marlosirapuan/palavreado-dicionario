@@ -2838,3 +2838,18 @@ zape
 zola
 zoli
 zune
+
+# Palavras de 3 letras sem significado no Dicio, que o jogador abre e não encontra.
+bur
+dol
+ecu
+ena
+jis
+lai
+luo
+nis
+oda
+ori
+qua
+rom
+tum
