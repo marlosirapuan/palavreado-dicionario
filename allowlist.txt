@@ -1761,3 +1761,7 @@ voluntariaram
 voluntariei
 voluntariou
 vudu
+
+# Palavras correntes que quase não aparecem em legendas.
+cerois
+cerol

@@ -26,9 +26,9 @@ EVIDENCE = HERE / "evidence"
 MIN_FREQUENCY = 5
 MIN_LENGTH, MAX_LENGTH = 3, 16
 FORMAT_VERSION = 1
-# "re-", "des-" and "in-". The other prefixes (anti-, auto-, sub-...) produce
-# technically valid but absurd words.
-PREFIX_FLAGS = set("ÀÂÄ")
+# "re-", "des-" and "in-". The other prefixes (anti-, auto-, sub-...) produce mostly
+# absurd words, but also common ones VERO never lists whole: "pro" + "curar", "a" + "trás".
+TRUSTED_PREFIX_FLAGS = set("ÀÂÄ")
 LOWERCASE_WORD = re.compile(r"^[a-zà-öø-ÿ]+$")
 PLAYABLE = re.compile(r"^[abcdefghijlmnopqrstuvxz]+$")  # no K, W, Y
 
@@ -46,8 +46,6 @@ def read_affixes():
             continue
         kind, flag, strip, add, condition = parts[:5]
         add = add.split("/")[0]
-        if kind == "PFX" and flag not in PREFIX_FLAGS:
-            continue
         pattern = condition + "$" if kind == "SFX" else "^" + condition
         affixes[flag].append((
             kind,
@@ -59,21 +57,23 @@ def read_affixes():
 
 
 def expand(stem, flags, affixes):
-    """Suffixed forms, and pairs of (prefixed stem, form) for the prefixed ones."""
+    """Suffixed forms, (prefixed stem, form) pairs for trusted prefixes, and forms with the others."""
     suffixed = {stem}
     for flag in flags:
         for kind, strip, add, condition in affixes.get(flag, ()):
             if kind == "SFX" and stem.endswith(strip) and condition.search(stem):
                 suffixed.add(stem[: len(stem) - len(strip)] + add)
-    prefixed = set()
+    prefixed, unlikely = set(), set()
     for flag in flags:
         for kind, strip, add, condition in affixes.get(flag, ()):
-            if kind == "PFX":
-                prefixed |= {
-                    (add + stem[len(strip):], add + w[len(strip):])
-                    for w in suffixed if w.startswith(strip) and condition.search(w)
-                }
-    return suffixed, prefixed
+            if kind != "PFX":
+                continue
+            matching = [w for w in suffixed if w.startswith(strip) and condition.search(w)]
+            if flag in TRUSTED_PREFIX_FLAGS:
+                prefixed |= {(add + stem[len(strip):], add + w[len(strip):]) for w in matching}
+            else:
+                unlikely |= {add + w[len(strip):] for w in matching}
+    return suffixed, prefixed, unlikely
 
 
 def read_evidence(name):
@@ -88,18 +88,19 @@ def read_list(name):
 def vero_words():
     """Accented words VERO accepts, each with its possible lemmas. Prefixed ones come apart."""
     affixes = read_affixes()
-    plain, prefixed = defaultdict(set), defaultdict(set)
+    plain, prefixed, unlikely = defaultdict(set), defaultdict(set), set()
     for line in (SOURCE / "pt_BR.dic").read_text("utf-8-sig").splitlines()[1:]:
         stem, _, flags = line.strip().partition("/")
         # Capitalized entries are proper nouns; dots and hyphens are abbreviations and compounds.
         if not LOWERCASE_WORD.match(stem) or "ý" in flags:
             continue
-        suffixed_forms, prefixed_forms = expand(stem, flags.split()[0] if flags else "", affixes)
+        suffixed_forms, prefixed_forms, unlikely_forms = expand(stem, flags.split()[0] if flags else "", affixes)
         for word in suffixed_forms:
             plain[word].add(stem)
         for lemma, word in prefixed_forms:
             prefixed[word].add(lemma)
-    return plain, prefixed
+        unlikely |= unlikely_forms
+    return plain, prefixed, unlikely
 
 
 def is_playable(word):
@@ -119,7 +120,7 @@ def meaningful_words():
     for form, lemma in read_evidence("forms.tsv"):
         lemmas[form].add(lemma)
 
-    plain, prefixed = vero_words()
+    plain, prefixed, unlikely = vero_words()
     words = set()
     for word in plain.keys() | prefixed.keys():
         if frequency.get(word, 0) < MIN_FREQUENCY or not is_playable(word):
@@ -133,8 +134,9 @@ def meaningful_words():
             words.add(word)
 
     # VERO lacks some common words ("acalmar") but has a lookalike without accents
-    # ("açalmar"). Those are playable, so both editions can vouch for the common one.
-    playable = {fold(word) for word in plain.keys() | prefixed.keys()}
+    # ("açalmar"), or builds them with an unlikely prefix ("procurar"). Those are playable,
+    # so both editions can vouch for the common one.
+    playable = {fold(word) for word in plain.keys() | prefixed.keys() | unlikely}
     for word in frequency.keys() & (in_both | lemmas.keys()):
         if word not in plain and word not in prefixed and is_playable(word) and fold(word) in playable:
             if word in in_both or lemmas[word] & in_both:

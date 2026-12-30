@@ -11,7 +11,7 @@ Dicionário de português do Brasil usado no jogo **Palavreado**, para iPhone. �
 - `dictionary.dawg`: o arquivo que acompanha o jogo.
 
 ## O que muda em relação ao VERO
-O gerador expande as flexões, mantém palavras de 3 a 16 letras e remove acentos, nomes próprios, abreviações, palavras com hífen e palavras com K, W ou Y. Dos prefixos, usa só "re-", "des-" e "in-".
+O gerador expande as flexões, mantém palavras de 3 a 16 letras e remove acentos, nomes próprios, abreviações, palavras com hífen e palavras com K, W ou Y. Dos prefixos, usa livremente só "re-", "des-" e "in-". Com os demais, como em "procurar" ("pro" + "curar"), a palavra inteira, ou aquela de que é flexão, precisa ter definição nas duas edições do Wikcionário.
 
 O VERO é um corretor ortográfico e gera milhões de formas regulares sem significado. Por isso, uma palavra só fica se:
 

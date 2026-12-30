@@ -3030,3 +3030,13 @@ trompe
 trouce
 vairao
 zombie
+
+# Formadas com os demais prefixos do VERO: nomes, formas sem uso real e termos pejorativos.
+abandou
+adoes
+aidetica
+aidetico
+aideticos
+alaria
+anha
+aquelo
