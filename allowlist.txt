@@ -2259,3 +2259,8 @@ zebrar
 zunzum
 zunzuns
 zurzir
+
+# Conjugações que quase não aparecem em legendas, com significado no Dicio.
+acenas
+erras
+serrem
